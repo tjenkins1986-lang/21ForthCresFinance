@@ -369,6 +369,27 @@
   .spend-table thead th.col-cat{ text-align: left; }
   .spend-table thead th.col-avg{ color: var(--brass); }
   .spend-table thead th.col-current{ color: var(--text-hi); }
+  .excl-avg-toggle{
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 9px;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    font-weight: 400;
+    color: var(--text-low);
+    cursor: pointer;
+  }
+  .excl-avg-toggle input{
+    width: 11px;
+    height: 11px;
+    margin: 0;
+    accent-color: var(--brass);
+    cursor: pointer;
+  }
+  .excl-avg-toggle:hover{ color: var(--text-mid); }
   .spend-table tbody td, .spend-table tfoot td{
     padding: 8px 10px;
     text-align: right;
@@ -1198,6 +1219,7 @@
     </div>
 
     <div class="spend-note" id="spendNote"></div>
+    <span id="spendSyncStatus" class="json-import-status" style="display:block; padding:0 28px 6px;"></span>
 
     <div class="table-scroll">
       <table class="spend-table" id="spendTable">
@@ -1209,8 +1231,8 @@
 
     <div class="spend-legend">
       <span><i class="dot cell"></i> click a month figure to see the transactions behind it</span>
-      <span><i class="dot over"></i> current month running above 6-month average</span>
-      <span><i class="dot under"></i> current month running below 6-month average</span>
+      <span><i class="dot over"></i> current month running above the average</span>
+      <span><i class="dot under"></i> current month running below the average</span>
     </div>
   </section>
 
@@ -1400,7 +1422,7 @@ let STATE = {
     }
   },
   moneyApproaches: [],
-  spend: { months: [], categories: [], monthly: {}, transactions: {} },
+  spend: { months: [], categories: [], monthly: {}, transactions: {}, excludeFromAverage: [] },
   contrib: { months: [], rows: {}, excludeMonths: [] },
   savingsGoals: [],
   nextMonthConfig: { additionalItems: [] },
@@ -1500,7 +1522,11 @@ function principleFor(label){
 /* =========================================================================
    Derived values — recomputed from STATE at the start of every render pass.
    ========================================================================= */
-let SPEND_MONTHS = [], CURRENT_MONTH = null, TRAILING_MONTHS = [], CURRENT_AS_OF_DAY = 1;
+// TRAILING_MONTHS = the months shown as columns in Widget 04 (last 10, including
+// current). AVERAGE_MONTHS = the same, minus any the user has ticked "exclude from
+// average" — rollingAvg() sums over AVERAGE_MONTHS, not TRAILING_MONTHS, so an
+// excluded month still displays with its real figure, it just doesn't skew the average.
+let SPEND_MONTHS = [], CURRENT_MONTH = null, TRAILING_MONTHS = [], AVERAGE_MONTHS = [], CURRENT_AS_OF_DAY = 1;
 let CONTRIB_MONTHS = [], CONTRIB_CURRENT_MONTH = null, CONTRIB_TRAILING_MONTHS = [], CONTRIB_EXCLUDE_MONTHS = [];
 
 /* =========================================================================
@@ -1677,26 +1703,50 @@ document.getElementById('approachAddBtn').addEventListener('click', addApproach)
    ========================================================================= */
 function catMonthly(cat, m){ return Number((STATE.spend.monthly[cat] && STATE.spend.monthly[cat][m]) || 0); }
 function rollingAvg(cat){
-  if(TRAILING_MONTHS.length === 0) return 0;
-  const total = TRAILING_MONTHS.reduce((a,m) => a + catMonthly(cat,m), 0);
-  return total / TRAILING_MONTHS.length;
+  if(AVERAGE_MONTHS.length === 0) return 0;
+  const total = AVERAGE_MONTHS.reduce((a,m) => a + catMonthly(cat,m), 0);
+  return total / AVERAGE_MONTHS.length;
+}
+function formatAverageWindowLabel(){
+  if(!TRAILING_MONTHS.length) return 'no data yet';
+  const excluded = TRAILING_MONTHS.filter(m => !AVERAGE_MONTHS.includes(m));
+  const rangeText = AVERAGE_MONTHS.length
+    ? (AVERAGE_MONTHS.length === 1 ? monthShort(AVERAGE_MONTHS[0]) : `${monthShort(AVERAGE_MONTHS[0])}–${monthShort(AVERAGE_MONTHS[AVERAGE_MONTHS.length-1])}`)
+    : 'no months selected';
+  return excluded.length ? `${rangeText} (excludes ${excluded.map(monthShort).join(', ')})` : rangeText;
 }
 
 function renderSpendTable(){
   document.getElementById('spendAsOf').textContent = CURRENT_MONTH ? ('Snapshot as of ' + CURRENT_AS_OF_DAY + ' ' + monthLong(CURRENT_MONTH)) : '';
   document.getElementById('spendNote').innerHTML = SPEND_MONTHS.length
-    ? (`6-month rolling average is calculated over <b style="color:var(--text-mid)">${monthShort(TRAILING_MONTHS[0])}–${monthShort(TRAILING_MONTHS[TRAILING_MONTHS.length-1])}</b>, including the live month. ` +
-       `<b style="color:var(--text-mid)">${monthLong(CURRENT_MONTH)}</b> is partial, to the ${CURRENT_AS_OF_DAY}th — it's already counted in the average shown, which will keep shifting as the month fills in.`)
+    ? (`Showing the last <b style="color:var(--text-mid)">${TRAILING_MONTHS.length}</b> month${TRAILING_MONTHS.length===1?'':'s'}. Average is calculated over <b style="color:var(--text-mid)">${formatAverageWindowLabel()}</b>. ` +
+       `<b style="color:var(--text-mid)">${monthLong(CURRENT_MONTH)}</b> is partial, to the ${CURRENT_AS_OF_DAY}th. Tick "excl." under a month to leave an extraordinary one (Christmas, a one-off bill) out of the average without hiding its figures.`)
     : 'No spend data yet — sign in and load a monthly snapshot via Widget 09 below.';
 
+  const excludeFromAverage = STATE.spend.excludeFromAverage || [];
   let headHtml = '<tr><th class="col-cat">Category</th>';
   TRAILING_MONTHS.forEach(m => {
     const isCurrent = m === CURRENT_MONTH;
-    headHtml += `<th class="${isCurrent ? 'col-current' : ''}">${monthShort(m)}${isCurrent ? ' (to '+CURRENT_AS_OF_DAY+'th)' : ''}</th>`;
+    const isExcluded = excludeFromAverage.includes(m);
+    headHtml += `<th class="${isCurrent ? 'col-current' : ''}">${monthShort(m)}${isCurrent ? ' (to '+CURRENT_AS_OF_DAY+'th)' : ''}` +
+      `<label class="excl-avg-toggle" title="Exclude ${monthLong(m)} from the average calculation">` +
+      `<input type="checkbox" data-month="${m}" ${isExcluded ? 'checked' : ''}> excl.</label></th>`;
   });
-  headHtml += `<th class="col-avg">6-Mo Avg</th>`;
+  headHtml += `<th class="col-avg">Avg</th>`;
   headHtml += `<th>Δ vs Avg</th></tr>`;
   document.getElementById('spendThead').innerHTML = headHtml;
+
+  document.querySelectorAll('#spendThead input[type="checkbox"][data-month]').forEach(cb => {
+    cb.addEventListener('change', async (e) => {
+      const month = e.target.dataset.month;
+      const list = STATE.spend.excludeFromAverage || (STATE.spend.excludeFromAverage = []);
+      const idx = list.indexOf(month);
+      if(e.target.checked){ if(idx === -1) list.push(month); }
+      else if(idx !== -1){ list.splice(idx, 1); }
+      deriveAndRenderAll();
+      await persistSpendAverageToggle();
+    });
+  });
 
   let bodyHtml = '';
   const columnTotals = {};
@@ -1915,7 +1965,7 @@ function computeForecastRows(){
   const budgetSplit = splitAmount(budgetAmount, budgetPrinciple.ratioA, budgetPrinciple.ratioB);
   rows.push({
     label: 'Ongoing Monthly Budget',
-    sub: TRAILING_MONTHS.length ? `6-mo avg, ${monthShort(TRAILING_MONTHS[0])}–${monthShort(TRAILING_MONTHS[TRAILING_MONTHS.length-1])}` : 'no data yet',
+    sub: TRAILING_MONTHS.length ? `avg: ${formatAverageWindowLabel()}` : 'no data yet',
     amount: budgetAmount,
     splitLabel: `${budgetPrinciple.ratioA}:${budgetPrinciple.ratioB}`,
     tom: budgetSplit.a,
@@ -2282,6 +2332,25 @@ async function persistActionsChange(){
   }
 }
 
+async function persistSpendAverageToggle(){
+  const statusEl = document.getElementById('spendSyncStatus');
+  if(typeof window.__saveStateToCloud !== 'function'){
+    statusEl.textContent = 'Kept in this browser only — cloud storage isn\'t connected yet.';
+    statusEl.className = 'json-import-status';
+    return;
+  }
+  statusEl.textContent = 'Saving…';
+  statusEl.className = 'json-import-status';
+  try {
+    await window.__saveStateToCloud(STATE);
+    statusEl.textContent = 'Saved — visible to both of you now.';
+    statusEl.className = 'json-import-status success';
+  } catch(e){
+    statusEl.textContent = 'Save failed: ' + e.message;
+    statusEl.className = 'json-import-status error';
+  }
+}
+
 /* =========================================================================
    MASTER RENDER — recomputes derived values from STATE, then renders
    every widget in dependency order. Called whenever STATE changes: after
@@ -2291,10 +2360,12 @@ async function persistActionsChange(){
 function deriveAndRenderAll(){
   SPEND_MONTHS = STATE.spend.months || [];
   CURRENT_MONTH = SPEND_MONTHS.length ? SPEND_MONTHS[SPEND_MONTHS.length-1] : null;
-  // The 6 most recent months, INCLUDING the current/live one — the rolling
-  // average always reflects the latest data as soon as it's entered, rather
-  // than waiting a full cycle for a month to "graduate" into it.
+  // The 6 most recent months, INCLUDING the current/live one, shown as columns
+  // in Widget 04. The average always reflects the latest data as soon as it's
+  // entered, rather than waiting a full cycle for a month to "graduate" into it —
+  // unless that month's been explicitly ticked "exclude from average" (see below).
   TRAILING_MONTHS = SPEND_MONTHS.length ? SPEND_MONTHS.slice(Math.max(0, SPEND_MONTHS.length-6)) : [];
+  AVERAGE_MONTHS = TRAILING_MONTHS.filter(m => !(STATE.spend.excludeFromAverage || []).includes(m));
   CURRENT_AS_OF_DAY = STATE.meta.currentAsOfDay || 1;
 
   CONTRIB_EXCLUDE_MONTHS = STATE.contrib.excludeMonths || [];
@@ -2336,6 +2407,7 @@ function mergeSpend(target, incoming){
     incoming.categories.forEach(c => set.add(c));
     target.categories = Array.from(set);
   }
+  if(incoming.excludeFromAverage) target.excludeFromAverage = incoming.excludeFromAverage;
   if(incoming.monthly){
     Object.keys(incoming.monthly).forEach(cat => {
       target.monthly[cat] = target.monthly[cat] || {};

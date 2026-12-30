@@ -204,6 +204,7 @@ like):
     "Retail/Shopping", "Travel/Trips", "Cash Withdrawals", "Bank Fees",
     "Personal Transfer – Discretionary"
   ],
+  "excludeFromAverage": ["2026-12"],
   "monthly": {
     "Groceries": { "2026-01": 725.44, "2026-02": 945.99 }
   },
@@ -225,6 +226,15 @@ it'll just be silently invisible. If you introduce a genuinely new
 category, it needs to be added to `SPEND_GROUPS` in `index.html` (a code
 change, not a data change) — ask for that separately rather than
 inventing a new category name in the JSON.
+
+`excludeFromAverage` is a list of months (whole months, not per-category)
+to leave out of the average shown in Widget 04 and fed into Widget 07's
+forecast — the month still displays with its real figures, it's just not
+counted when averaging (useful for a genuinely unusual month, e.g.
+Christmas). Normally toggled via the "excl." checkbox under each month's
+column header in the app itself, which saves to the cloud immediately; if
+included in a pasted update, it's a **full replace** (like
+`contrib.excludeMonths`), not merged — send the complete current list.
 
 For each category, `monthly[category][month]` should equal the sum of
 `transactions[category][month][].amount` for that same month — the
