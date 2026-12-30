@@ -1739,6 +1739,16 @@ function renderSpendTable(){
   document.querySelectorAll('#spendThead input[type="checkbox"][data-month]').forEach(cb => {
     cb.addEventListener('change', async (e) => {
       const month = e.target.dataset.month;
+
+      // Guard: don't let the last remaining month get excluded — rollingAvg()
+      // would silently return 0 with nothing left to average, indistinguishable
+      // from "no spending" rather than "no months selected."
+      if(e.target.checked && AVERAGE_MONTHS.length === 1 && AVERAGE_MONTHS[0] === month){
+        e.target.checked = false;
+        alert('At least one month has to stay in the average — you can\'t exclude them all.');
+        return;
+      }
+
       const list = STATE.spend.excludeFromAverage || (STATE.spend.excludeFromAverage = []);
       const idx = list.indexOf(month);
       if(e.target.checked){ if(idx === -1) list.push(month); }
