@@ -1976,15 +1976,32 @@ function computeSavingsGoals(){
   const fromMonth = nextMonthOf(CURRENT_MONTH);
   return (STATE.savingsGoals || []).map(goal => {
     const current = currentBalanceFor(goal.label);
-    const hasTarget = goal.targetAmount !== null && goal.targetAmount !== undefined && !!goal.targetDate && !!fromMonth;
+    const hasTarget = goal.targetAmount !== null && goal.targetAmount !== undefined;
     if(!hasTarget){
-      return { ...goal, current, hasTarget: false, monthsLeft: null, gap: 0, monthly: 0, progressPct: null, fromMonth };
+      return { ...goal, current, hasTarget: false, planMode: null, monthsLeft: null, gap: 0, monthly: 0, progressPct: null, fromMonth };
+    }
+
+    const gap = Math.max(0, goal.targetAmount - current);
+    const progressPct = goal.targetAmount > 0 ? Math.min(100, (current / goal.targetAmount) * 100) : 0;
+    // planMode defaults to 'timeBound' when unset, so goals written before this field
+    // existed keep behaving exactly as they did (back-calculated from targetDate).
+    const planMode = goal.planMode === 'fixed' ? 'fixed' : 'timeBound';
+
+    if(planMode === 'fixed'){
+      // A steady amount you set yourself — doesn't recalculate off a deadline, so it
+      // doesn't swing month to month the way a time-bound requirement does.
+      const monthly = Number(goal.fixedMonthly) || 0;
+      const monthsLeft = monthly > 0 ? Math.ceil(gap / monthly) : null; // a projection, not a deadline
+      return { ...goal, current, hasTarget: true, planMode, monthsLeft, gap, monthly, progressPct, fromMonth };
+    }
+
+    if(!goal.targetDate){
+      // Declared time-bound but no date set yet — nothing to back-calculate from.
+      return { ...goal, current, hasTarget: true, planMode, monthsLeft: null, gap, monthly: 0, progressPct, fromMonth, needsTargetDate: true };
     }
     const monthsLeft = monthsRemainingTo(goal.targetDate, fromMonth);
-    const gap = Math.max(0, goal.targetAmount - current);
     const monthly = gap / monthsLeft;
-    const progressPct = goal.targetAmount > 0 ? Math.min(100, (current / goal.targetAmount) * 100) : 0;
-    return { ...goal, current, hasTarget: true, monthsLeft, gap, monthly, progressPct, fromMonth };
+    return { ...goal, current, hasTarget: true, planMode, monthsLeft, gap, monthly, progressPct, fromMonth };
   });
 }
 
@@ -1995,7 +2012,7 @@ function renderSavingsGoals(){
 
   document.getElementById('savingsGoalsAsOf').textContent = 'Contributions start ' + monthLong(nextMonthOf(CURRENT_MONTH));
   document.getElementById('savingsGoalsNote').innerHTML =
-    `Required monthly contribution assumes you start next month and split ${savingsPrinciple.ratioA}:${savingsPrinciple.ratioB} per the Savings principle. ` +
+    `Each goal is either <b style="color:var(--text-mid)">time-bound</b> (required monthly is back-calculated from a target date, so it shifts as the balance and the clock move) or <b style="color:var(--text-mid)">fixed</b> (a steady amount you set yourself, which doesn't swing month to month). Contributions assumed to start next month, split ${savingsPrinciple.ratioA}:${savingsPrinciple.ratioB} per the Savings principle. ` +
     `Current balances are pulled from Widget 02 — update the snapshot there and these recalculate automatically.`;
 
   document.getElementById('savingsGoalsList').innerHTML = goals.map(g => {
@@ -2011,7 +2028,29 @@ function renderSavingsGoals(){
         </div>`;
     }
     const split = splitAmount(g.monthly, savingsPrinciple.ratioA, savingsPrinciple.ratioB);
-    const targetDateFormatted = new Date(g.targetDate + 'T00:00:00').toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' });
+    const isFixed = g.planMode === 'fixed';
+
+    let metaHtml;
+    if(isFixed){
+      metaHtml = `
+        <span>Plan: <b>Fixed monthly</b></span>
+        <span>Monthly contribution: <b>${gbp(g.monthly)}</b></span>
+        ${g.monthsLeft !== null
+          ? `<span>At this pace: ~${g.monthsLeft} month${g.monthsLeft===1?'':'s'} to go</span>`
+          : `<span class="goal-flag">Set a fixedMonthly amount to project a finish time</span>`}
+        <span class="split">split <span class="tom">${a} ${gbp(split.a)}</span> · <span class="hannah">${b} ${gbp(split.b)}</span></span>`;
+    } else if(g.needsTargetDate){
+      metaHtml = `<span class="goal-flag">Plan: Time-bound — set a target date to calculate the required monthly amount</span>`;
+    } else {
+      const targetDateFormatted = new Date(g.targetDate + 'T00:00:00').toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' });
+      metaHtml = `
+        <span>Plan: <b>Time-bound</b></span>
+        <span>Target date: <b>${targetDateFormatted}</b></span>
+        <span>${g.monthsLeft} month${g.monthsLeft===1?'':'s'} remaining</span>
+        <span>Required monthly: <b>${gbp(g.monthly)}</b></span>
+        <span class="split">split <span class="tom">${a} ${gbp(split.a)}</span> · <span class="hannah">${b} ${gbp(split.b)}</span></span>`;
+    }
+
     return `
       <div class="goal-card">
         <div class="goal-head">
@@ -2020,12 +2059,7 @@ function renderSavingsGoals(){
         </div>
         <div class="goal-amounts"><b>${gbp(g.current)}</b> of ${gbp(g.targetAmount)} — ${g.progressPct.toFixed(0)}% there</div>
         <div class="goal-bar-track"><div class="goal-bar-fill" style="width:${g.progressPct}%"></div></div>
-        <div class="goal-meta">
-          <span>Target date: <b>${targetDateFormatted}</b></span>
-          <span>${g.monthsLeft} month${g.monthsLeft===1?'':'s'} remaining</span>
-          <span>Required monthly: <b>${gbp(g.monthly)}</b></span>
-          <span class="split">split <span class="tom">${a} ${gbp(split.a)}</span> · <span class="hannah">${b} ${gbp(split.b)}</span></span>
-        </div>
+        <div class="goal-meta">${metaHtml}</div>
       </div>`;
   }).join('');
 

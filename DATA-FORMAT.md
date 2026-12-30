@@ -264,6 +264,12 @@ Drawdowns`) are just the convention used so far; keep using them for
 consistency unless you deliberately want to restructure this widget.
 
 ### `savingsGoals`
+Each goal is either **time-bound** (required monthly is back-calculated
+from a target date, so it recalculates — and can swing — every time the
+balance or the date's distance changes) or **fixed** (a steady monthly
+amount you set yourself, which stays constant regardless of balance or
+time left). Set `planMode` to choose; omit it and a goal behaves exactly
+as it always has (time-bound), so existing goals don't need editing.
 ```json
 [
   {
@@ -273,6 +279,13 @@ consistency unless you deliberately want to restructure this widget.
     "targetDate": "2027-02-27"
   },
   {
+    "label": "Christmas Slush Fund",
+    "purpose": "Fixed monthly top-up",
+    "planMode": "fixed",
+    "targetAmount": 1800,
+    "fixedMonthly": 150
+  },
+  {
     "label": "Monzo General Investment Account",
     "purpose": "General investment — no fixed target, tracked for growth",
     "targetAmount": null,
@@ -280,10 +293,19 @@ consistency unless you deliberately want to restructure this widget.
   }
 ]
 ```
+- **Time-bound** (`planMode` omitted, or `"timeBound"`): needs `targetAmount`
+  and `targetDate`. Required monthly = (target − current balance) ÷ months
+  remaining to the target date.
+- **Fixed** (`planMode: "fixed"`): needs `targetAmount` and `fixedMonthly`.
+  The monthly figure shown and fed into Widget 07 is just `fixedMonthly`,
+  unchanged by balance or time — the app instead shows a rough projection
+  ("~N months to go" = gap ÷ `fixedMonthly`, rounded up) as information
+  only, not something driving the required amount.
+- **No target** (`targetAmount: null`): tracked for growth only, excluded
+  from the monthly savings total, same as before — `planMode` is ignored.
+
 `label` must exactly match an asset `label` in `netWorth.assets` — that's
-how the current balance gets pulled in. Use `null`/`null` for a goal
-that's tracked but has no target (shown as balance-only, excluded from
-the required-monthly-savings total).
+how the current balance gets pulled in.
 
 ### `nextMonthConfig`
 ```json
