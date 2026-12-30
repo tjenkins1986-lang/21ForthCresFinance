@@ -319,7 +319,7 @@ how the current balance gets pulled in.
 
 ### `nextMonthConfig`
 ```json
-{ "additionalItems": [] }
+{ "additionalItems": [], "evenSplitOverrides": [] }
 ```
 For one-off amounts that should appear in Widget 07's forecast alongside
 the regular budget/mortgage/savings lines:
@@ -328,6 +328,15 @@ the regular budget/mortgage/savings lines:
 ```
 `ratioA`/`ratioB` default to `1`/`1` if omitted. Usually left empty most
 months.
+
+`evenSplitOverrides` is a list of row labels (`"Ongoing Monthly Budget"`,
+`"Mortgage"`, `"Savings Target"`, or any `additionalItems` label) whose
+split should be forced to 50:50 in Widget 07, regardless of whatever
+ratio that row would otherwise use (the 5:4 "Monthly Budgetary Spend"
+principle, a principle-based 1:1, or an item's own `ratioA`/`ratioB`).
+Normally toggled via the "50:50" checkbox on each row in the app itself,
+which saves to the cloud immediately; if included in a pasted update,
+it's a **full replace**, not merged — send the complete current list.
 
 ### `story`
 ```json

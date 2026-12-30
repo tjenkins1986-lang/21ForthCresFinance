@@ -789,6 +789,13 @@
     margin-top: 2px;
   }
   .forecast-table td.col-split{ color: var(--text-low); font-size: 11.5px; }
+  .forecast-table th.col-even, .forecast-table td.col-even{ text-align: center; }
+  .forecast-table td.col-even input{
+    width: 14px;
+    height: 14px;
+    accent-color: var(--brass);
+    cursor: pointer;
+  }
   .forecast-table td.col-tom{ color: var(--sage); }
   .forecast-table td.col-hannah{ color: var(--brass); }
   .forecast-table td.needs-input{ color: var(--clay); font-style: italic; }
@@ -1291,6 +1298,7 @@
     </div>
 
     <div class="spend-note" id="forecastNote"></div>
+    <span id="forecastSyncStatus" class="json-import-status" style="display:block; padding:0 28px 6px;"></span>
 
     <div class="table-scroll">
       <table class="forecast-table" id="forecastTable">
@@ -1299,6 +1307,7 @@
             <th class="col-cat">Component</th>
             <th>Basis</th>
             <th>Split</th>
+            <th class="col-even" title="Force this line to split 50:50, overriding whatever ratio it would otherwise use">50:50</th>
             <th class="col-tom">Tom</th>
             <th class="col-hannah">Hannah</th>
           </tr>
@@ -1425,7 +1434,7 @@ let STATE = {
   spend: { months: [], categories: [], monthly: {}, transactions: {}, excludeFromAverage: [] },
   contrib: { months: [], rows: {}, excludeMonths: [] },
   savingsGoals: [],
-  nextMonthConfig: { additionalItems: [] },
+  nextMonthConfig: { additionalItems: [], evenSplitOverrides: [] },
   story: { month: null, narrative: [] },
   actions: [],
   meta: { currentAsOfDay: 1 }
@@ -1968,48 +1977,63 @@ function computeForecastRows(){
   const budgetPrinciple = principleFor('Monthly Budgetary Spend');
   const mortgagePrinciple = principleFor('Mortgage Contribution');
   const savingsPrinciple = principleFor('Savings Contribution');
+  const evenSplitOverrides = STATE.nextMonthConfig.evenSplitOverrides || [];
+  const isForcedEven = (label) => evenSplitOverrides.includes(label);
 
   const rows = [];
 
   const budgetAmount = ongoingBudgetableAvg();
-  const budgetSplit = splitAmount(budgetAmount, budgetPrinciple.ratioA, budgetPrinciple.ratioB);
+  const budgetForced = isForcedEven('Ongoing Monthly Budget');
+  const budgetRatioA = budgetForced ? 1 : budgetPrinciple.ratioA;
+  const budgetRatioB = budgetForced ? 1 : budgetPrinciple.ratioB;
+  const budgetSplit = splitAmount(budgetAmount, budgetRatioA, budgetRatioB);
   rows.push({
     label: 'Ongoing Monthly Budget',
     sub: TRAILING_MONTHS.length ? `avg: ${formatAverageWindowLabel()}` : 'no data yet',
     amount: budgetAmount,
-    splitLabel: `${budgetPrinciple.ratioA}:${budgetPrinciple.ratioB}`,
+    splitLabel: `${budgetRatioA}:${budgetRatioB}`,
     tom: budgetSplit.a,
-    hannah: budgetSplit.b
+    hannah: budgetSplit.b,
+    evenSplitForced: budgetForced
   });
 
   const mortgageAmount = catMonthly('Mortgage/Loan', CURRENT_MONTH);
-  const mortgageSplit = splitAmount(mortgageAmount, mortgagePrinciple.ratioA, mortgagePrinciple.ratioB);
+  const mortgageForced = isForcedEven('Mortgage');
+  const mortgageRatioA = mortgageForced ? 1 : mortgagePrinciple.ratioA;
+  const mortgageRatioB = mortgageForced ? 1 : mortgagePrinciple.ratioB;
+  const mortgageSplit = splitAmount(mortgageAmount, mortgageRatioA, mortgageRatioB);
   rows.push({
     label: 'Mortgage',
     sub: CURRENT_MONTH ? `latest payment, ${monthShort(CURRENT_MONTH)}` : 'no data yet',
     amount: mortgageAmount,
-    splitLabel: `${mortgagePrinciple.ratioA}:${mortgagePrinciple.ratioB}`,
+    splitLabel: `${mortgageRatioA}:${mortgageRatioB}`,
     tom: mortgageSplit.a,
-    hannah: mortgageSplit.b
+    hannah: mortgageSplit.b,
+    evenSplitForced: mortgageForced
   });
 
   const savingsGoals = computeSavingsGoals();
   const savingsAmount = savingsGoals.reduce((a,g) => a + g.monthly, 0);
-  const savingsSplit = splitAmount(savingsAmount, savingsPrinciple.ratioA, savingsPrinciple.ratioB);
+  const savingsForced = isForcedEven('Savings Target');
+  const savingsRatioA = savingsForced ? 1 : savingsPrinciple.ratioA;
+  const savingsRatioB = savingsForced ? 1 : savingsPrinciple.ratioB;
+  const savingsSplit = splitAmount(savingsAmount, savingsRatioA, savingsRatioB);
   rows.push({
     label: 'Savings Target',
     sub: `${savingsGoals.length} goal${savingsGoals.length === 1 ? '' : 's'} — see Widget 06`,
     amount: savingsAmount,
-    splitLabel: `${savingsPrinciple.ratioA}:${savingsPrinciple.ratioB}`,
+    splitLabel: `${savingsRatioA}:${savingsRatioB}`,
     tom: savingsSplit.a,
-    hannah: savingsSplit.b
+    hannah: savingsSplit.b,
+    evenSplitForced: savingsForced
   });
 
   (STATE.nextMonthConfig.additionalItems || []).forEach(item => {
-    const ra = item.ratioA !== undefined ? item.ratioA : 1;
-    const rb = item.ratioB !== undefined ? item.ratioB : 1;
+    const forced = isForcedEven(item.label);
+    const ra = forced ? 1 : (item.ratioA !== undefined ? item.ratioA : 1);
+    const rb = forced ? 1 : (item.ratioB !== undefined ? item.ratioB : 1);
     const split = splitAmount(item.amount, ra, rb);
-    rows.push({ label: item.label, sub: 'added this month', amount: item.amount, splitLabel: `${ra}:${rb}`, tom: split.a, hannah: split.b });
+    rows.push({ label: item.label, sub: 'added this month', amount: item.amount, splitLabel: `${ra}:${rb}`, tom: split.a, hannah: split.b, evenSplitForced: forced });
   });
 
   const totalAmount = rows.reduce((a,r) => a + r.amount, 0);
@@ -2221,23 +2245,37 @@ function renderForecast(){
 
   document.getElementById('forecastAsOf').textContent = 'Projecting ' + monthLong(targetMonth);
   document.getElementById('forecastNote').innerHTML = CURRENT_MONTH
-    ? (`Run this after ${monthLong(CURRENT_MONTH)} closes out. Ongoing Monthly Budget uses the same rolling average as Widget 04 — it'll shift forward automatically once a new month's data is added.`)
+    ? (`Run this after ${monthLong(CURRENT_MONTH)} closes out. Ongoing Monthly Budget uses the same rolling average as Widget 04 — it'll shift forward automatically once a new month's data is added. Tick <b style="color:var(--text-mid)">50:50</b> on any line to force an even split, overriding its usual ratio.`)
     : 'Waiting on spend data before this can project anything.';
 
-  document.getElementById('forecastTbody').innerHTML = rows.map(r => `
+  document.getElementById('forecastTbody').innerHTML = rows.map((r, i) => `
     <tr>
       <td class="col-cat">${r.label}<span class="row-sub">${r.sub}</span></td>
       <td>${gbp(r.amount)}</td>
       <td class="col-split">${r.splitLabel}</td>
+      <td class="col-even"><input type="checkbox" data-row-label="${escapeAttr(r.label)}" ${r.evenSplitForced ? 'checked' : ''} aria-label="Force ${escapeAttr(r.label)} to split 50:50"></td>
       <td class="col-tom">${gbp(r.tom)}</td>
       <td class="col-hannah">${gbp(r.hannah)}</td>
     </tr>
   `).join('');
 
+  document.querySelectorAll('#forecastTbody input[type="checkbox"][data-row-label]').forEach(cb => {
+    cb.addEventListener('change', async (e) => {
+      const label = e.target.dataset.rowLabel;
+      const list = STATE.nextMonthConfig.evenSplitOverrides || (STATE.nextMonthConfig.evenSplitOverrides = []);
+      const idx = list.indexOf(label);
+      if(e.target.checked){ if(idx === -1) list.push(label); }
+      else if(idx !== -1){ list.splice(idx, 1); }
+      deriveAndRenderAll();
+      await persistForecastOverride();
+    });
+  });
+
   document.getElementById('forecastTfoot').innerHTML = `
     <tr>
       <td class="col-cat">Total Due</td>
       <td>${gbp(totalAmount)}</td>
+      <td></td>
       <td></td>
       <td class="col-tom">${gbp(totalTom)}</td>
       <td class="col-hannah">${gbp(totalHannah)}</td>
@@ -2344,6 +2382,25 @@ async function persistActionsChange(){
 
 async function persistSpendAverageToggle(){
   const statusEl = document.getElementById('spendSyncStatus');
+  if(typeof window.__saveStateToCloud !== 'function'){
+    statusEl.textContent = 'Kept in this browser only — cloud storage isn\'t connected yet.';
+    statusEl.className = 'json-import-status';
+    return;
+  }
+  statusEl.textContent = 'Saving…';
+  statusEl.className = 'json-import-status';
+  try {
+    await window.__saveStateToCloud(STATE);
+    statusEl.textContent = 'Saved — visible to both of you now.';
+    statusEl.className = 'json-import-status success';
+  } catch(e){
+    statusEl.textContent = 'Save failed: ' + e.message;
+    statusEl.className = 'json-import-status error';
+  }
+}
+
+async function persistForecastOverride(){
+  const statusEl = document.getElementById('forecastSyncStatus');
   if(typeof window.__saveStateToCloud !== 'function'){
     statusEl.textContent = 'Kept in this browser only — cloud storage isn\'t connected yet.';
     statusEl.className = 'json-import-status';
