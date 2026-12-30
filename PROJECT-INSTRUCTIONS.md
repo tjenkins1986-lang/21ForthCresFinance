@@ -40,10 +40,10 @@ Each cycle:
    widget just because the statement didn't mention it.
 5. Agree what changes, across whichever widgets are affected this cycle
    (Net Worth, Where We Spend, What We Contribute, Savings Goals, Story
-   of the Month, Rolling Actions — Next Month's Contribution is
+   of the Month — Next Month's Contribution is
    computed automatically, nothing to agree there).
 6. Claude produces an updated JSON snapshot matching `DATA-FORMAT.md`'s
-   schema — typically `netWorth`, `spend`, `contrib`, `story`, `actions`,
+   schema — typically `netWorth`, `spend`, `contrib`, `story`,
    and `meta`, since the rest change rarely. `spend`/`contrib` only need
    the new month (they merge in); everything else needs its complete
    current value if included.
@@ -52,11 +52,6 @@ Each cycle:
    it, check the numbers look right, then click **Save to Cloud** — this
    is what actually makes it live for both of you. Applying locally
    alone doesn't persist anything.
-8. New action items surfaced during the review get appended to Rolling
-   Actions (Widget 08) — they don't replace the existing list (use
-   Widget 09's "Copy Current Data as JSON" to get the current list before
-   adding to it). Resolved items get ticked off in the app directly —
-   this now saves to the cloud immediately, no extra step needed.
 
 ## Data conventions (don't relitigate these each month — apply them)
 
@@ -86,7 +81,8 @@ Each cycle:
 "Agreed Approaches to Money" free-text list) · 02 Net Worth Summary ·
 03 Story of the Month · 04 Where We Spend · 05 What We Contribute ·
 06 Savings Goals · 07 Next Month's Contribution (computed, nothing to
-input) · 08 Rolling Actions · 09 Monthly Data Update.
+input) · 09 Monthly Data Update. (Widget 08, Rolling Actions, was
+removed — not in use.)
 
 This instructions file itself should be revised as the process evolves —
 treat it the same way as the widget data: update it when something

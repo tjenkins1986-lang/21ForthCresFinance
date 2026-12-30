@@ -20,7 +20,7 @@ Start every monthly session by asking for **Copy Current Data as JSON**
 from Widget 09 (the current full state) — you need it as a baseline
 before you can produce a sensible merge/replace update, and so you're not
 guessing at what's already on record (existing savings goal targets,
-open rolling actions, current account labels, etc.).
+current account labels, etc.).
 
 1. **Net Worth (Widget 02)** — the one most likely to get silently
    skipped, so ask explicitly, one line at a time, don't assume "no
@@ -53,12 +53,7 @@ open rolling actions, current account labels, etc.).
    not the balance.
 6. **Next Month's Forecast (Widget 07)** — fully computed by the app from
    the above. Nothing to ask here.
-7. **Rolling Actions (Widget 08)** — ask: *"Any open action now
-   resolved? Anything new to raise from this month's review?"* Since this
-   key fully replaces on include, carry forward the existing list (from
-   the "Copy Current Data as JSON" baseline) with edits applied, don't
-   drop items that weren't mentioned.
-8. **`meta.currentAsOfDay`** — ask what day the statement data runs to,
+7. **`meta.currentAsOfDay`** — ask what day the statement data runs to,
    or whether the month is fully closed.
 
 Only after working through all of the above should you assemble and
@@ -77,11 +72,11 @@ output the final JSON, following the schema below.
     untouched. You never need to resend the full history.
   - Every other key (`household`, `principles`, `netWorth`,
     `moneyApproaches`, `savingsGoals`, `nextMonthConfig`, `story`,
-    `actions`, `meta`) is a **full replace** if included at all — it
+    `meta`) is a **full replace** if included at all — it
     represents current state, not a history, so send the complete
     current value of that key, not a delta. A typical monthly update
     only needs to include `netWorth`, `spend`, `contrib`, `story`,
-    `actions`, and `meta`; the rest change rarely enough to just omit.
+    and `meta`; the rest change rarely enough to just omit.
   - Any key you omit entirely is left exactly as it was.
 - Every number is a plain JSON number — no `£` signs, no commas
   (`1234.56`, not `"£1,234.56"`).
@@ -105,7 +100,6 @@ output the final JSON, following the schema below.
   "savingsGoals": [ ... ],
   "nextMonthConfig": { ... },
   "story": { ... },
-  "actions": [ ... ],
   "meta": { ... }
 }
 ```
@@ -350,18 +344,6 @@ it's a **full replace**, not merged — send the complete current list.
 ```
 Each array entry becomes one `<p>` paragraph in Widget 03.
 
-### `actions`
-Including this key **replaces the whole list**, same as every other key
-— it does not append. If you want to add new rolling actions without
-losing old ones, copy the current list first (Widget 09 → **Copy Current
-Data as JSON**) and append the new item(s) to it before pasting back.
-```json
-[
-  { "text": "Check whether the emergency fund deadline should move.", "raisedMonth": "2026-09", "done": false },
-  { "text": "Resolved item, kept for the record.", "raisedMonth": "2026-08", "done": true }
-]
-```
-
 ### `meta`
 ```json
 { "currentAsOfDay": 24 }
@@ -376,8 +358,8 @@ month is fully closed, use the month's last day number.
 1. Hand your new month's bank statement to whatever process builds the
    update (e.g. a Claude conversation), along with this document, and
    ask for a JSON object containing just the new month's `spend` and
-   `contrib` data, plus a refreshed `netWorth`, `story`, `actions`, and
-   `meta` (those five are the only keys that typically change month to
+   `contrib` data, plus a refreshed `netWorth`, `story`, and
+   `meta` (those four are the only keys that typically change month to
    month). You do **not** need to extract or resend the existing
    history — `spend` and `contrib` merge in automatically.
 2. Paste the result into Widget 09, click **Apply Locally**, and eyeball

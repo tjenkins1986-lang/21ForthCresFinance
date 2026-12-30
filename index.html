@@ -290,52 +290,6 @@
   .story-stat .s-delta.under{ color: var(--sage); }
   .story-stat .s-delta.flat{ color: var(--text-low); }
 
-  .actions-list{
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .action-item{
-    display: flex;
-    align-items: flex-start;
-    gap: 14px;
-    padding: 14px 0;
-    border-top: 1px dashed var(--line);
-  }
-  .action-item:first-child{ border-top: none; }
-  .action-check{
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    padding-top: 2px;
-    cursor: pointer;
-  }
-  .action-check input{
-    width: 17px;
-    height: 17px;
-    accent-color: var(--brass);
-    cursor: pointer;
-  }
-  .action-body{ flex: 1; min-width: 0; }
-  .action-text{
-    font-size: 13px;
-    color: var(--text-mid);
-    line-height: 1.6;
-  }
-  .action-meta{
-    font-family:'IBM Plex Mono', monospace;
-    font-size: 10.5px;
-    color: var(--text-low);
-    margin-top: 6px;
-  }
-  .action-meta b{ color: var(--text-mid); font-weight: 500; }
-  .action-item.done .action-text{
-    color: var(--text-low);
-    text-decoration: line-through;
-    text-decoration-color: var(--line-strong);
-  }
-  .action-item.done .action-meta{ opacity: 0.6; }
-
   /* ---------- Where We Spend: table ---------- */
   .spend-note{
     padding: 14px 28px 0;
@@ -1320,24 +1274,6 @@
     <div class="forecast-strip" id="forecastStrip"></div>
   </section>
 
-  <!-- ================= WIDGET 8: ROLLING ACTIONS ================= -->
-  <section class="widget" id="widget-actions" data-component="rolling-actions">
-    <div class="widget-head">
-      <div>
-        <div class="tag">Widget 08 · Actions</div>
-        <h2>Rolling Actions</h2>
-      </div>
-      <div class="as-of" id="actionsAsOf"></div>
-    </div>
-
-    <div class="spend-note" id="actionsIntro"></div>
-
-    <div class="tile">
-      <ul class="actions-list" id="rollingActionsList"></ul>
-      <span id="actionsSyncStatus" class="json-import-status" style="display:block; margin-top:10px;"></span>
-    </div>
-  </section>
-
   <!-- ================= WIDGET 9: MONTHLY DATA UPDATE ================= -->
   <section class="widget" id="widget-json-import" data-component="monthly-data-update">
     <div class="widget-head">
@@ -1361,7 +1297,6 @@
   "savingsGoals": [...],
   "nextMonthConfig": { "additionalItems": [...] },
   "story": { "month": "2026-09", "narrative": ["...", "..."] },
-  "actions": [ { "text": "New action raised this month", "raisedMonth": "2026-09" } ],
   "meta": { "currentAsOfDay": 24 }
 }
 
@@ -1436,7 +1371,6 @@ let STATE = {
   savingsGoals: [],
   nextMonthConfig: { additionalItems: [], evenSplitOverrides: [] },
   story: { month: null, narrative: [] },
-  actions: [],
   meta: { currentAsOfDay: 1 }
 };
 
@@ -1517,12 +1451,6 @@ function nextMonthOf(monthStr){
   const nm = m === 12 ? 1 : m + 1;
   const ny = m === 12 ? y + 1 : y;
   return ny + '-' + String(nm).padStart(2,'0');
-}
-function monthsOpen(raisedMonth, asOfMonth){
-  if(!raisedMonth || !asOfMonth) return 0;
-  const [ry, rm] = raisedMonth.split('-').map(Number);
-  const [ay, am] = asOfMonth.split('-').map(Number);
-  return Math.max(0, (ay - ry) * 12 + (am - rm));
 }
 function principleFor(label){
   return (STATE.principles || []).find(p => p.label === label) || { label, ratioA: 1, ratioB: 1, basis: 'not set yet' };
@@ -2327,59 +2255,6 @@ function renderStoryOfMonth(){
   }).join('');
 }
 
-/* =========================================================================
-   WIDGET 08: Rolling actions
-   ========================================================================= */
-function renderRollingActions(){
-  document.getElementById('actionsAsOf').textContent = 'Updated ' + monthLong(STATE.story.month);
-  document.getElementById('actionsIntro').innerHTML =
-    `A standing list, not a monthly rewrite — new items get appended during each Story of the Month review, and struck off as they're resolved. Ticking a box updates the cloud copy of this list.`;
-
-  const listEl = document.getElementById('rollingActionsList');
-  listEl.innerHTML = (STATE.actions || []).map((a, i) => {
-    const open = monthsOpen(a.raisedMonth, STATE.story.month);
-    const ageLabel = a.raisedMonth ? (open === 0 ? 'raised this month' : `open ${open} month${open===1?'':'s'}`) : '';
-    return `
-      <li class="action-item${a.done ? ' done' : ''}" data-idx="${i}">
-        <label class="action-check">
-          <input type="checkbox" ${a.done ? 'checked' : ''} data-idx="${i}">
-        </label>
-        <div class="action-body">
-          <div class="action-text">${a.text}</div>
-          <div class="action-meta">${a.raisedMonth ? ('Raised <b>' + monthLong(a.raisedMonth) + '</b> · ' + ageLabel) : ''}</div>
-        </div>
-      </li>`;
-  }).join('') || `<li style="color:var(--text-low); font-size:13px;">No actions yet.</li>`;
-
-  listEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-    cb.addEventListener('change', async (e) => {
-      const idx = Number(e.target.dataset.idx);
-      STATE.actions[idx].done = e.target.checked;
-      renderRollingActions();
-      await persistActionsChange();
-    });
-  });
-}
-
-async function persistActionsChange(){
-  const statusEl = document.getElementById('actionsSyncStatus');
-  if(typeof window.__saveStateToCloud !== 'function'){
-    statusEl.textContent = 'Kept in this browser only — cloud storage isn\'t connected yet.';
-    statusEl.className = 'json-import-status';
-    return;
-  }
-  statusEl.textContent = 'Saving…';
-  statusEl.className = 'json-import-status';
-  try {
-    await window.__saveStateToCloud(STATE);
-    statusEl.textContent = 'Saved — visible to both of you now.';
-    statusEl.className = 'json-import-status success';
-  } catch(e){
-    statusEl.textContent = 'Save failed: ' + e.message;
-    statusEl.className = 'json-import-status error';
-  }
-}
-
 async function persistSpendAverageToggle(){
   const statusEl = document.getElementById('spendSyncStatus');
   if(typeof window.__saveStateToCloud !== 'function'){
@@ -2448,14 +2323,13 @@ function deriveAndRenderAll(){
   renderForecast();
   renderSavingsGoals();
   renderStoryOfMonth();
-  renderRollingActions();
 }
 
 /* =========================================================================
    WIDGET 09: Monthly data update — apply locally, save to cloud, or copy
    the current state back out as JSON.
    ========================================================================= */
-const STATE_KEYS = ['household','principles','netWorth','moneyApproaches','spend','contrib','savingsGoals','nextMonthConfig','story','actions','meta'];
+const STATE_KEYS = ['household','principles','netWorth','moneyApproaches','spend','contrib','savingsGoals','nextMonthConfig','story','meta'];
 
 // spend and contrib are month-by-month histories, not point-in-time snapshots — merging
 // (rather than replacing) lets a monthly update JSON contain just the new month instead
